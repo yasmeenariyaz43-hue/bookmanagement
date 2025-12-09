@@ -3,172 +3,242 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Enhanced Todo List</title>
+    <title>Book Management App (Single File)</title>
+    
+    <!-- Inline CSS Styling -->
     <style>
         body {
             font-family: sans-serif;
-            max-width: 600px;
-            margin: 40px auto;
-            padding: 20px;
+            margin: 0;
+            padding: 0;
             background-color: #f4f4f4;
         }
-        .container {
-            background: white;
+
+        #app-container {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        #sidebar {
+            width: 300px;
+            background-color: #333;
+            color: white;
             padding: 20px;
-            border-radius: 8px;
-            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            box-shadow: 2px 0 5px rgba(0,0,0,0.2);
         }
-        h1 {
-            color: #333;
-            text-align: center;
-        }
-        input[type="text"] {
-            width: calc(100% - 100px);
+
+        #add-book-form input, #add-book-form button {
+            display: block;
+            width: 100%;
             padding: 10px;
             margin-bottom: 10px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
+            box-sizing: border-box;
         }
-        button {
-            padding: 10px 15px;
-            cursor: pointer;
-            background-color: #007bff;
+
+        #add-book-form button {
+            background-color: #4CAF50;
             color: white;
             border: none;
-            border-radius: 4px;
-        }
-        #todo-list {
-            list-style-type: none;
-            padding: 0;
-        }
-        .todo-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 10px;
-            background: #fff;
-            border-bottom: 1px solid #ddd;
-        }
-        .todo-item.completed span {
-            text-decoration: line-through;
-            color: #888;
-        }
-        .delete-btn {
-            background-color: #dc3545;
-            padding: 5px 10px;
-        }
-        .task-text {
-            flex-grow: 1;
-            margin-left: 10px;
             cursor: pointer;
         }
-        #search-input {
-            width: 100%;
-            margin-bottom: 15px;
+
+        #main-content {
+            flex-grow: 1;
+            padding: 20px;
+        }
+
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .book-card {
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            padding: 15px;
+            text-align: center;
+            transition: transform 0.2s;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .book-card img {
+            max-width: 100%;
+            height: auto;
+            max-height: 200px;
+            object-fit: cover;
+            margin-bottom: 10px;
+        }
+
+        .actions button {
+            margin: 5px 2px;
+            padding: 8px;
+            cursor: pointer;
         }
     </style>
 </head>
 <body>
+    <div id="app-container">
+        <aside id="sidebar">
+            <h2>Add New Book</h2>
+            <form id="add-book-form">
+                <input type="text" id="title" placeholder="Title" required>
+                <input type="text" id="author" placeholder="Author" required>
+                <input type="number" id="price" placeholder="Price" step="0.01" required>
+                <input type="url" id="coverImageURL" placeholder="Image URL" required>
+                <button type="submit">Add Book</button>
+            </form>
+        </aside>
 
-    <div class="container">
-        <h1>Enhanced Todo List</h1>
-
-        <!-- Search Bar -->
-        <input type="text" id="search-input" placeholder="Search tasks...">
-
-        <!-- Add Task Form -->
-        <input type="text" id="new-task-input" placeholder="Enter a new task">
-        <button onclick="addTask()">Add Task</button>
-
-        <!-- Todo List -->
-        <ul id="todo-list">
-            <!-- Tasks will be dynamically inserted here -->
-        </ul>
+        <main id="main-content">
+            <h1>My Bookshelf</h1>
+            <div id="book-list" class="card-grid">
+                <!-- Book Cards will be inserted here by JavaScript -->
+            </div>
+        </main>
     </div>
 
+    <!-- Firebase SDK Scripts -->
+    <script src="www.gstatic.com"></script>
+    <script src="www.gstatic.com"></script>
+    
+    <!-- Inline JavaScript Logic -->
     <script>
-        const STORAGE_KEY = 'enhancedTodoListTasks';
-        const todoList = document.getElementById('todo-list');
-        const newTaskInput = document.getElementById('new-task-input');
-        const searchInput = document.getElementById('search-input');
-        let tasks = [];
+        // Replace with your actual Firebase config object
+        const firebaseConfig = {
+            apiKey: "AIzaSyCKrY-HqLu1ZU6sWVdUyDBb0xKDf6_RaYo",
+            authDomain: "https://book-management-fc0a8-default-rtdb.firebaseio.com",
+            projectId: "book-management-fc0a8",
+            storageBucket: "book-management-fc0a8.firebasestorage.app",
+            messagingSenderId: "494426472664",
+            appId: "1:494426472664:web:89eb3cd9ea541445a617ad"
+        };
+        
+        // Initialize Firebase
+        const app = firebase.initializeApp(firebaseConfig);
+        const db = app.firestore();
 
-        // --- 1. Load Tasks from localStorage on page load ---
-        function loadTasks() {
-            const storedTasks = localStorage.getItem(STORAGE_KEY);
-            if (storedTasks) {
-                tasks = JSON.parse(storedTasks);
+        // References to DOM elements and Firestore collection
+        const bookListEl = document.getElementById('book-list');
+        const addBookForm = document.getElementById('add-book-form');
+        const booksCollection = db.collection('books');
+
+        // --- Helper Functions ---
+
+        // 1. Render a single book card
+        const renderBook = (bookDoc) => {
+            const data = bookDoc.data();
+            const bookId = bookDoc.id;
+
+            const card = document.createElement('div');
+            card.classList.add('book-card');
+            card.setAttribute('data-id', bookId);
+
+            card.innerHTML = `
+                <img src="${data.coverImageURL}" alt="${data.title} cover">
+                <h3>${data.title}</h3>
+                <p><strong>Author:</strong> ${data.author}</p>
+                <p><strong>Price:</strong> $${data.price.toFixed(2)}</p>
+                <div class="actions">
+                    <button onclick="updateAuthor('${bookId}')">Update Author</button>
+                    <button onclick="deleteBook('${bookId}')">Delete</button>
+                    <button onclick="viewDetails('${bookId}', '${encodeURIComponent(JSON.stringify(data))}')">View Details</button>
+                </div>
+            `;
+
+            bookListEl.appendChild(card);
+        };
+        
+        // 2. Add dummy data function (Uncomment the call below to run once)
+        const addDummyData = async () => {
+            const snapshot = await booksCollection.get();
+            if (snapshot.empty) {
+                console.log("Adding dummy data...");
+                const dummyBooks = [
+                    { title: "The Hitchhiker's Guide to the Galaxy", author: "Douglas Adams", price: 10.99, coverImageURL: "images-na.ssl-images-amazon.com" },
+                    { title: "Dune", author: "Frank Herbert", price: 14.50, coverImageURL: "images-na.ssl-images-amazon.com" },
+                    { title: "Project Hail Mary", author: "Andy Weir", price: 22.00, coverImageURL: "images-na.ssl-images-amazon.com" },
+                    { title: "1984", author: "George Orwell", price: 9.99, coverImageURL: "images-na.ssl-images-amazon.com" },
+                    { title: "To Kill a Mockingbird", author: "Harper Lee", price: 11.25, coverImageURL: "images-na.ssl-images-amazon.com" },
+                ];
+
+                for (const book of dummyBooks) {
+                    await booksCollection.add(book);
+                }
             }
-            renderTasks();
-        }
+        };
 
-        // --- 2. Save Tasks to localStorage ---
-        function saveTasks() {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
-        }
+        // If you need to populate your database initially, uncomment the line below and refresh the page once:
+        // addDummyData();
 
-        // --- 3. Render Tasks to the DOM (and handle search filtering) ---
-        function renderTasks(filter = '') {
-            todoList.innerHTML = ''; // Clear the current list
 
-            const filteredTasks = tasks.filter(task => 
-                task.text.toLowerCase().includes(filter.toLowerCase())
-            );
-
-            filteredTasks.forEach(task => {
-                const li = document.createElement('li');
-                li.className = `todo-item ${task.completed ? 'completed' : ''}`;
-                li.innerHTML = `
-                    <span class="task-text" onclick="toggleComplete(${task.id})">${task.text}</span>
-                    <button class="delete-btn" onclick="deleteTask(${task.id})">Delete</button>
-                `;
-                todoList.appendChild(li);
+        // 3. Setup realtime listener for book data
+        booksCollection.onSnapshot(snapshot => {
+            // Clear current list to re-render everything cleanly
+            bookListEl.innerHTML = '';
+            snapshot.docs.forEach(doc => {
+                renderBook(doc);
             });
-        }
-
-        // --- 4. Add a New Task ---
-        function addTask() {
-            const taskText = newTaskInput.value.trim();
-            if (taskText === '') return;
-
-            const newTask = {
-                id: Date.now(), // Use timestamp as a simple unique ID
-                text: taskText,
-                completed: false
-            };
-
-            tasks.push(newTask);
-            saveTasks();
-            renderTasks();
-            newTaskInput.value = ''; // Clear input field
-        }
-
-        // --- 5. Delete a Task ---
-        function deleteTask(id) {
-            tasks = tasks.filter(task => task.id !== id);
-            saveTasks();
-            renderTasks(searchInput.value.trim()); // Re-render respecting current search filter
-        }
-
-        // --- 6. Toggle Task Completion Status ---
-        function toggleComplete(id) {
-            const task = tasks.find(task => task.id === id);
-            if (task) {
-                task.completed = !task.completed;
-                saveTasks();
-                renderTasks(searchInput.value.trim()); // Re-render respecting current search filter
-            }
-        }
-
-        // --- 7. Real-time Search Functionality ---
-        searchInput.addEventListener('input', (event) => {
-            const searchTerm = event.target.value.trim();
-            renderTasks(searchTerm);
         });
 
-        // --- Initialization ---
-        document.addEventListener('DOMContentLoaded', loadTasks);
+        // 4. Handle Add Book Form Submission
+        addBookForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
 
+            const newBook = {
+                title: addBookForm.title.value,
+                author: addBookForm.author.value,
+                price: parseFloat(addBookForm.price.value),
+                coverImageURL: addBookForm.coverImageURL.value,
+            };
+
+            try {
+                await booksCollection.add(newBook);
+                addBookForm.reset(); // Clear form on success
+            } catch (error) {
+                console.error("Error adding document: ", error);
+            }
+        });
+
+        // 5. Delete Book Function (Made globally accessible for onclick event)
+        window.deleteBook = async (id) => {
+            if (confirm("Are you sure you want to delete this book?")) {
+                try {
+                    await booksCollection.doc(id).delete();
+                    // UI update handled automatically by onSnapshot listener
+                } catch (error) {
+                    console.error("Error removing document: ", error);
+                }
+            }
+        };
+
+        // 6. Update Author Function (Made globally accessible for onclick event)
+        window.updateAuthor = async (id) => {
+            const newAuthor = prompt("Enter new author name:");
+            if (newAuthor && newAuthor.trim() !== '') {
+                try {
+                    await booksCollection.doc(id).update({
+                        author: newAuthor.trim()
+                    });
+                    // UI update handled automatically by onSnapshot listener
+                } catch (error) {
+                    console.error("Error updating document: ", error);
+                }
+            }
+        };
+
+        // 7. View Details Function (Made globally accessible for onclick event)
+        window.viewDetails = (id, encodedData) => {
+            const data = JSON.parse(decodeURIComponent(encodedData));
+            alert(`
+                Details for: ${data.title}
+                Author: ${data.author}
+                Price: $${data.price.toFixed(2)}
+                Book ID: ${id}
+            `);
+        };
     </script>
 </body>
 </html>
